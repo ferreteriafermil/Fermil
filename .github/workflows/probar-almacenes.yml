@@ -18,10 +18,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install requests openpyxl
-      - name: Revisar almacenes
+      - run: pip install requests openpyxl cryptography
+      - name: Explorar emprendimiento (solo lectura)
         env:
           PLADE_URL: ${{ secrets.PLADE_URL }}
           PLADE_USUARIO: ${{ secrets.PLADE_USUARIO }}
           PLADE_CLAVE: ${{ secrets.PLADE_CLAVE }}
-        run: python robot/sync.py almacenes
+        run: python robot/explorar_emprendimiento.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exploracion
+          path: salida/exploracion.enc
