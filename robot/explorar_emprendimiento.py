@@ -103,40 +103,43 @@ def cifrar(datos):
     return json.dumps({'k': base64.b64encode(ek).decode(), 'd': Fernet(k).encrypt(datos).decode()})
 
 
-PANTALLAS = ['reportes', 'reporte_utilidad', 'estadistica_ventas', 'estadistica_utilidad', 'reporte_producto_sin',
-             'listado_movimientos_inventario', 'movimientos_inventario', 'reporte_productos_seguridos',
-             'reporte_productos_comprados', 'reporte_compra_venta_semanal', 'reporte_ventas_proveedor', 'mis_compras']
-
-
-def texto(h):
-    return ' '.join(re.sub(r'<[^>]+>', ' ', h).split())
+PREFIJOS = ('CONF', 'HELA', 'REFR', 'AGUA', 'MALT', 'GATO', 'JUGO')
 
 
 def main():
-    """Segunda pasada: solo abre las pantallas de reportes (sin filtrar ni enviar nada) y anota sus campos."""
+    """Tercera pasada: baja el reporte de utilidad en ventas (solo lectura) de La Unda, categorías 22 y 20,
+    y guarda cifradas las filas de los productos del emprendimiento."""
+    from datetime import date, timedelta
     s, inicio = entrar()
-    res = {'pantallas': {}, 'notas': []}
-    for op in PANTALLAS:
-        try:
-            t = s.get(f'{BASE}/panel/index.php?op={op}', timeout=120).text
-            cuerpo = t
-            info = formulario(t)
-            info['titulos'] = [texto(h) for h in re.findall(r'<h[1-4][^>]*>(.*?)</h[1-4]>', t, re.S | re.I)][:10]
-            info['columnas'] = [[texto(c) for c in re.findall(r'<th[^>]*>(.*?)</th>', tb, re.S | re.I)][:40]
-                                for tb in re.findall(r'<thead[^>]*>(.*?)</thead>', t, re.S | re.I)][:6]
-            info['etiquetas'] = [texto(x) for x in re.findall(r'<label[^>]*>(.*?)</label>', t, re.S | re.I)][:80]
-            info['php'] = sorted(set(re.findall(r'["\']([^"\' ]*\.php[^"\' ]*)["\']', t)))[:80]
-            info['modulos_ajax'] = sorted(set(re.findall(r'modulo["\']?\s*[:=]\s*["\']([\w-]+)', t)))
-            info['tipos_ajax'] = sorted(set(re.findall(r'tipo["\']?\s*[:=]\s*["\']([\w-]+)', t)))[:80]
-            info['botones'] = [texto(b) for b in re.findall(r'<button[^>]*>(.*?)</button>', t, re.S | re.I)][:40]
-            info['inputs'] = re.findall(r'<input\b[^>]*>', t, re.I)[:120]
-            res['pantallas'][op] = info
-            log(f'{op}: {len(t)} bytes, {len(info["campos"])} campos')
-        except Exception as e:  # noqa: BLE001
-            res['notas'].append(f'{op}: {type(e).__name__}')
+    hoy = date.today()
+    f1, f2 = (hoy - timedelta(days=45)).isoformat(), hoy.isoformat()
+    res = {'f1': f1, 'f2': f2, 'pruebas': [], 'notas': []}
+    comunes = f'&cod=&cli=&sub_cat=&vendedor=&id_zona=&origen_del_pedido=&clasificacion=&consignacion=&tipo=&t=&multi_moneda=1&sumar_iva=0&tipo_factura=&id_linea=&filtrar_por=fecha_factura&tipo_precio=&ordenar=I.cod_inv+ASC'
+    for ver in ('resumen', 'detalle'):
+        for cat in ('22', '20'):
+            for variante, q in (('cat', f'cat={cat}&categorias={cat}'), ('categorias[]', f'cat=&categorias%5B%5D={cat}')):
+                url = f'{BASE}/reportes/spreadsheets/utilidad_ventas.php?ida=1&id_almacen=1&almacen=1&f1={f1}&f2={f2}&{q}&ver={ver}{comunes}'
+                try:
+                    r = s.get(url, timeout=600)
+                    p = {'ver': ver, 'cat': cat, 'variante': variante, 'http': r.status_code, 'bytes': len(r.content), 'excel': r.content[:2] == b'PK'}
+                    if p['excel']:
+                        ws = openpyxl.load_workbook(io.BytesIO(r.content), read_only=True, data_only=True).worksheets[0]
+                        filas = [[(v if isinstance(v, (int, float)) or v is None else str(v).strip()) for v in row] for row in ws.iter_rows(values_only=True)]
+                        p['total_filas'] = len(filas)
+                        p['primeras'] = filas[:8]
+                        p['mias'] = [f for f in filas if any(isinstance(v, str) and v[:4] in PREFIJOS and v[4:8].isdigit() for v in f[:6])]
+                        p['ultimas'] = filas[-4:]
+                    else:
+                        p['inicio'] = r.text[:300]
+                    res['pruebas'].append(p)
+                    log(f"{ver} cat {cat} {variante}: {p['bytes']} bytes, excel={p['excel']}, mias={len(p.get('mias', []))}")
+                    if p['excel'] and p.get('mias'):
+                        break
+                except Exception as e:  # noqa: BLE001
+                    res['notas'].append(f'{ver} {cat} {variante}: {type(e).__name__}')
     Path('salida').mkdir(exist_ok=True)
     Path('salida/exploracion.enc').write_text(cifrar(json.dumps(res, ensure_ascii=False, default=str).encode()))
-    aviso('notice', f'Exploración de reportes lista: {len(res["pantallas"])} pantallas. Resultado cifrado.')
+    aviso('notice', f'Prueba del reporte de utilidad lista: {len(res["pruebas"])} descargas. Resultado cifrado.')
 
 
 if __name__ == '__main__':
