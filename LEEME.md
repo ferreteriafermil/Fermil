@@ -77,3 +77,13 @@ mínima, carga mínima y carga máxima, cuánto le falta o cuánto se pasa, y en
 si llega a cierta venta y carga. Toca cualquier camión de la lista para usarlo.
 Los productos se pueden pasar a su presupuesto con un toque. Se activa corriendo `supabase-actualizacion-3.sql`.
 La ruta de cada mayorista se cambia en el panel de tabulaciones → Costos y flota → Vendedores mayoristas.
+
+## Emprendimiento de Emily y Nohel (página privada aparte)
+Helados, refrescos y chucherías que se venden en Fermil La Unda. No toca la página de Fermil.
+- `emprendimiento/index.html`: la página (lotes y facturas, cobros, fondo del viaje, rentabilidad, inventario). Se entra con un código por socio.
+- `emprendimiento/supabase-emprendimiento.sql`: se corre una vez en Supabase → SQL Editor. Al final muestra los dos códigos.
+- `robot/emprendimiento.py`: solo lee PLADE (inventario y reporte de utilidad en ventas de La Unda) y sube a Supabase los productos
+  con código CONF, HELA, REFR, AGUA, MALT, GATO y JUGO, y sus ventas por día.
+- `.github/workflows/emprendimiento.yml`: corre cada 2 horas y publica en el proyecto de Cloudflare `emily-y-nohel`
+  (se cambia con la variable `PROYECTO_EMPRENDIMIENTO`).
+- Para probar la página sin datos reales: abrirla con `?demo` al final de la dirección.
