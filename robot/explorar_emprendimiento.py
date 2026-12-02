@@ -115,8 +115,8 @@ def main():
     f1, f2 = (hoy - timedelta(days=45)).isoformat(), hoy.isoformat()
     res = {'f1': f1, 'f2': f2, 'pruebas': [], 'notas': []}
     comunes = f'&cod=&cli=&sub_cat=&vendedor=&id_zona=&origen_del_pedido=&clasificacion=&consignacion=&tipo=&t=&multi_moneda=1&sumar_iva=0&tipo_factura=&id_linea=&filtrar_por=fecha_factura&tipo_precio=&ordenar=I.cod_inv+ASC'
-    for ver in ('resumen', 'detalle'):
-        for cat in ('22', '20'):
+    for ver in ('detalle',):
+        for cat in ('22',):
             for variante, q in (('cat', f'cat={cat}&categorias={cat}'), ('categorias[]', f'cat=&categorias%5B%5D={cat}')):
                 url = f'{BASE}/reportes/spreadsheets/utilidad_ventas.php?ida=1&id_almacen=1&almacen=1&f1={f1}&f2={f2}&{q}&ver={ver}{comunes}'
                 try:
@@ -126,6 +126,10 @@ def main():
                         ws = openpyxl.load_workbook(io.BytesIO(r.content), read_only=True, data_only=True).worksheets[0]
                         filas = [[(v if isinstance(v, (int, float)) or v is None else str(v).strip()) for v in row] for row in ws.iter_rows(values_only=True)]
                         p['total_filas'] = len(filas)
+                        for f in filas:
+                            if any(isinstance(v, str) and v.strip().upper() in ('PRODUCTO', 'CÓDIGO', 'CODIGO') for v in f):
+                                log('ENCABEZADO: ' + ' | '.join(str(v) for v in f))
+                                break
                         p['primeras'] = filas[:8]
                         p['mias'] = [f for f in filas if any(isinstance(v, str) and v[:4] in PREFIJOS and v[4:8].isdigit() for v in f[:6])]
                         p['ultimas'] = filas[-4:]
