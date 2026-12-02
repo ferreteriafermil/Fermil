@@ -443,16 +443,20 @@ function abrir(h){$('#modal').innerHTML=`<div class="modal"><div>${h}</div></div
 function cerrar(){$('#modal').innerHTML=''}
 async function entrar(c){
   S.codigo=String(c||'').trim().toUpperCase();$('#lerr').textContent='';$('#bEntrar').disabled=true;
-  try{if(await cargar()){try{localStorage.setItem('emp_cod',S.codigo)}catch(e){}$('#login').style.display='none';$('#app').style.display='';pintar()}else $('#lerr').textContent='Código no válido.'}
+  try{if(await cargar()){recordar(S.codigo);$('#login').style.display='none';$('#app').style.display='';pintar()}else $('#lerr').textContent='Código no válido.'}
   catch(e){$('#lerr').textContent=/emp_entrar|404|schema/i.test(e.message)?'El sistema todavía no está activado en Supabase.':e.message}
   $('#bEntrar').disabled=false;
 }
 $('#bEntrar').onclick=()=>entrar($('#cod').value);
 $('#cod').onkeydown=e=>{if(e.key==='Enter')entrar($('#cod').value)};
-$('#bSalir').onclick=()=>{try{localStorage.removeItem('emp_cod')}catch(e){}location.reload()};
+$('#bSalir').onclick=()=>{if(!confirm('¿Cerrar la sesión en este dispositivo? Tendrás que escribir el código otra vez.'))return;recordar('');location.reload()};
 $('#bRec').onclick=async()=>{try{await cargar();pintar();aviso('Actualizado')}catch(e){aviso(e.message)}};
+// La sesión queda abierta en este dispositivo hasta tocar "Salir": el código se guarda de dos formas por si una falla
+function recordar(c){try{c?localStorage.setItem('emp_cod',c):localStorage.removeItem('emp_cod')}catch(e){}
+  document.cookie='emp_cod='+encodeURIComponent(c)+';path=/;max-age='+(c?34560000:0)+';SameSite=Lax'+(location.protocol==='https:'?';Secure':'')}
 let guardado='';try{guardado=localStorage.getItem('emp_cod')||''}catch(e){}
-if(DEMO)entrar('DEMO');else if(guardado)entrar(guardado);
+if(!guardado){const mc=document.cookie.match(/(?:^|; )emp_cod=([^;]+)/);if(mc)guardado=decodeURIComponent(mc[1])}
+if(DEMO)entrar('DEMO');else if(guardado){$('#cod').value=guardado;entrar(guardado)}
 
 /* ---------- modo de prueba (?demo): datos de ejemplo en memoria ---------- */
 function demoRpc(fn,a){
