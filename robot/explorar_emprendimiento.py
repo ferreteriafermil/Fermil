@@ -103,67 +103,40 @@ def cifrar(datos):
     return json.dumps({'k': base64.b64encode(ek).decode(), 'd': Fernet(k).encrypt(datos).decode()})
 
 
+PANTALLAS = ['reportes', 'reporte_utilidad', 'estadistica_ventas', 'estadistica_utilidad', 'reporte_producto_sin',
+             'listado_movimientos_inventario', 'movimientos_inventario', 'reporte_productos_seguridos',
+             'reporte_productos_comprados', 'reporte_compra_venta_semanal', 'reporte_ventas_proveedor', 'mis_compras']
+
+
+def texto(h):
+    return ' '.join(re.sub(r'<[^>]+>', ' ', h).split())
+
+
 def main():
-    t0 = time.time()
+    """Segunda pasada: solo abre las pantallas de reportes (sin filtrar ni enviar nada) y anota sus campos."""
     s, inicio = entrar()
-    res = {'tasa': leer_tasa(inicio), 'productos': [], 'encabezados': [], 'categorias': {}, 'almacenes': {}, 'menu': [], 'reportes': {}, 'notas': []}
-
-    # --- 1. Menú de PLADE: enlaces con op= y su texto
-    vistos = {}
-    for m in re.finditer(r'<a\b[^>]*href=["\']([^"\']*op=([\w]+)[^"\']*)["\'][^>]*>(.*?)</a>', inicio, re.S | re.I):
-        texto = ' '.join(re.sub(r'<[^>]+>', ' ', m.group(3)).split())
-        vistos.setdefault(m.group(2), texto)
-    res['menu'] = sorted(vistos.items())
-    log(f'menú: {len(vistos)} pantallas')
-
-    # --- 2. Categorías y almacenes del reporte de inventario
-    inv = s.get(f'{BASE}/panel/index.php?op=reporte_inventario', timeout=120).text
-    res['categorias'] = opciones(inv, 'cate')
-    res['almacenes'] = opciones(inv, r'id_almacen')
-    res['form_inventario'] = formulario(inv)
-    cats = [c for c in res['categorias'] if c.isdigit()] or [str(c) for c in CATEGORIAS_PLADE]
-    nuevas = [c for c in cats if int(c) not in CATEGORIAS_PLADE]
-    log(f'categorías: {len(cats)} ({len(nuevas)} que el robot no usa)')
-
-    # --- 3. Productos: categorías nuevas completas (aunque no tengan existencia) y, en las demás, por palabra clave
-    for alm, suc in TIENDAS:
-        for cat in nuevas + [c for c in cats if c not in nuevas]:
-            if time.time() - t0 > LIMITE_MIN * 60:
-                res['notas'].append(f'se acabó el tiempo en almacén {alm} categoría {cat}')
-                break
-            es_nueva = cat in nuevas
-            try:
-                r = s.get(url_excel(alm, cat, solo_exi=not es_nueva), timeout=600)
-                if r.status_code != 200 or r.content[:2] != b'PK':
-                    res['notas'].append(f'alm {alm} cat {cat}: HTTP {r.status_code}, {len(r.content)} bytes')
-                    continue
-                hdr, filas = filas_excel(r.content)
-                if hdr and hdr not in res['encabezados']:
-                    res['encabezados'].append(hdr)
-                n = 0
-                for f in filas:
-                    nom = ' ' + norm(f.get('PRODUCTO')) + ' '
-                    if es_nueva or any(p in nom for p in PALABRAS):
-                        f['_alm'], f['_suc'], f['_cat'] = alm, suc, cat
-                        res['productos'].append(f)
-                        n += 1
-                log(f'almacén {alm} categoría {cat}: {len(filas)} filas, {n} guardadas')
-            except Exception as e:  # noqa: BLE001
-                res['notas'].append(f'alm {alm} cat {cat}: {type(e).__name__}')
-
-    # --- 4. Reportes de ventas: solo se abre la pantalla (sin filtrar ni enviar nada) para ver sus campos
-    candidatos = [op for op, txt in res['menu'] if op.startswith('reporte') and re.search(r'vent|factur|product|rotaci|utilid|movim|kardex', op + ' ' + txt, re.I)]
-    for op in candidatos[:25]:
+    res = {'pantallas': {}, 'notas': []}
+    for op in PANTALLAS:
         try:
-            h = s.get(f'{BASE}/panel/index.php?op={op}', timeout=120).text
-            res['reportes'][op] = formulario(h)
+            t = s.get(f'{BASE}/panel/index.php?op={op}', timeout=120).text
+            cuerpo = t
+            info = formulario(t)
+            info['titulos'] = [texto(h) for h in re.findall(r'<h[1-4][^>]*>(.*?)</h[1-4]>', t, re.S | re.I)][:10]
+            info['columnas'] = [[texto(c) for c in re.findall(r'<th[^>]*>(.*?)</th>', tb, re.S | re.I)][:40]
+                                for tb in re.findall(r'<thead[^>]*>(.*?)</thead>', t, re.S | re.I)][:6]
+            info['etiquetas'] = [texto(x) for x in re.findall(r'<label[^>]*>(.*?)</label>', t, re.S | re.I)][:80]
+            info['php'] = sorted(set(re.findall(r'["\']([^"\' ]*\.php[^"\' ]*)["\']', t)))[:80]
+            info['modulos_ajax'] = sorted(set(re.findall(r'modulo["\']?\s*[:=]\s*["\']([\w-]+)', t)))
+            info['tipos_ajax'] = sorted(set(re.findall(r'tipo["\']?\s*[:=]\s*["\']([\w-]+)', t)))[:80]
+            info['botones'] = [texto(b) for b in re.findall(r'<button[^>]*>(.*?)</button>', t, re.S | re.I)][:40]
+            info['inputs'] = re.findall(r'<input\b[^>]*>', t, re.I)[:120]
+            res['pantallas'][op] = info
+            log(f'{op}: {len(t)} bytes, {len(info["campos"])} campos')
         except Exception as e:  # noqa: BLE001
             res['notas'].append(f'{op}: {type(e).__name__}')
-    log(f'reportes revisados: {len(res["reportes"])}')
-
     Path('salida').mkdir(exist_ok=True)
     Path('salida/exploracion.enc').write_text(cifrar(json.dumps(res, ensure_ascii=False, default=str).encode()))
-    aviso('notice', f'Exploración lista: {len(res["productos"])} filas de productos, {len(res["menu"])} pantallas, {len(res["reportes"])} reportes, {len(res["notas"])} notas. Resultado cifrado.')
+    aviso('notice', f'Exploración de reportes lista: {len(res["pantallas"])} pantallas. Resultado cifrado.')
 
 
 if __name__ == '__main__':
