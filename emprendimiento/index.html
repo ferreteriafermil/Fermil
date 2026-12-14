@@ -211,11 +211,28 @@ function vInicio(m){
 /* ---------- Lotes ---------- */
 function vLotes(m){
   const ls=deTipo('lote').sort((a,b)=>(b.creado||'').localeCompare(a.creado||''));
-  m.innerHTML=`<div class="row" style="margin-bottom:12px"><h2 style="flex:1">Lotes y facturas</h2><button id="nl">+ Nuevo lote</button></div>
+  m.innerHTML=`<div class="row" style="margin-bottom:12px"><h2 style="flex:1">Lotes y facturas</h2><button class="s" id="il">Importar lote</button><button id="nl">+ Nuevo lote</button></div>
   ${ls.length?ls.map(l=>{const c=loteCalc(l);return `<div class="card" data-l="${l.id}" style="cursor:pointer"><div class="row"><div style="flex:3"><h3>${esc(l.nombre)}</h3><span class="muted">${c.fs.length} factura(s) · ${c.fs.map(f=>esc(f.proveedor||GRUPO[f.grupo]||'')).join(', ')}</span></div>
    <div class="n" style="text-align:right">${l.cobrado?'<span class="chip ok">Cobrado</span>':c.faltan!=null&&c.faltan<=0?'<span class="chip r">Toca cobrar</span>':`<span class="chip">Vence ${fmtF(c.vence)||'—'}</span>`}<br><b>${M(c.cobrar)}</b> <span class="muted">a cobrar</span></div></div></div>`}).join(''):'<div class="card"><p class="muted">Todavía no hay lotes. Crea uno y agrégale las facturas de helados, chucherías y refrescos de esa compra.</p></div>'}`;
   $('#nl').onclick=async()=>{const n=deTipo('lote').length+1;const l={id:uid('lote'),tipo:'lote',nombre:`Lote ${n} · ${fmtF(hoy())}`,creado:hoy(),cobrado:false,equilibrioPagado:false};await guardar(l);ir('lote',{lote:l.id})};
   $$('[data-l]',m).forEach(d=>d.onclick=()=>ir('lote',{lote:d.dataset.l}));
+  $('#il').onclick=modalImportar;
+}
+/* Importar un lote completo (con sus facturas y quién pagó) desde un bloque de texto preparado */
+function modalImportar(){
+  abrir(`<h3>Importar lote</h3><p class="muted">Pega aquí el bloque completo del lote. Se crea el lote con todas sus facturas, productos, precios y quién pagó cada una.</p>
+   <textarea id="tx" rows="10" placeholder='{"lote":"…","facturas":[…]}'></textarea><p id="ierr" class="muted" style="color:var(--r)"></p><p class="row"><button id="ok">Importar</button><button class="s" id="no">Cancelar</button></p>`);
+  $('#no').onclick=cerrar;
+  $('#ok').onclick=async()=>{let d;try{const t=$('#tx').value;d=JSON.parse(t.slice(t.indexOf('{'),t.lastIndexOf('}')+1))}catch(e){$('#ierr').textContent='El bloque está incompleto o dañado. Cópialo de nuevo, completo.';return}
+    if(!d||!Array.isArray(d.facturas)||!d.facturas.length){$('#ierr').textContent='El bloque no trae facturas.';return}
+    $('#ok').disabled=true;
+    const l={id:uid('lote'),tipo:'lote',nombre:String(d.lote||`Lote ${deTipo('lote').length+1} · ${fmtF(hoy())}`),creado:hoy(),cobrado:false,equilibrioPagado:false};await guardar(l);
+    for(const x of d.facturas){const f={id:uid('fac'),tipo:'factura',lote:l.id,proveedor:String(x.proveedor||''),numero:String(x.numero||''),fecha:/^\d{4}-\d\d-\d\d$/.test(x.fecha||'')?x.fecha:hoy(),
+        grupo:GRUPO[x.grupo]?x.grupo:'chucherias',paga:x.paga==='nohel'?'nohel':'emily',admin:!!x.admin&&x.paga!=='nohel',pagada:x.pagada!==false,sumaIva:!!x.sumaIva,tasaBcv:num(x.tasaBcv)||'',
+        items:(x.items||[]).map(i=>{const cod=String(i[0]||''),p=S.pm[cod];return {cod:p?cod:'',nombre:p?p.nombre:String(i[5]||cod||'Producto'),nuevo:!p,paq:num(i[1])||1,und:num(i[2])||1,costoPaq:num(i[3]),venta:i[4]===''||i[4]==null?(p?pvp(p):''):num(i[4])}})};
+      for(const it of f.items){if(it.nuevo){const pr={id:uid('prod'),tipo:'producto',cod:'NUEVO-'+Math.random().toString(36).slice(2,6).toUpperCase(),nombre:it.nombre,grupo:f.grupo};it.cod=pr.cod;await guardar(pr)}}
+      await guardar(f)}
+    cerrar();ir('lote',{lote:l.id});aviso('Lote importado con '+d.facturas.length+' factura(s)')};
 }
 function vLote(m){
   const l=S.docs[S.lote];if(!l)return ir('lotes');
