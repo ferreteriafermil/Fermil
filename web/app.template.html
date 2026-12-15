@@ -381,10 +381,29 @@ const ACRON = new Set(['PVC','CPVC','THW','THHN','LED','USB','HD','AC','DC','TV'
 const titleCase = s => s.split(/(\s+)/).map(w => { const u = w.toUpperCase(), bare = u.replace(/[^A-Z0-9Ñ]/g, ''); if (ACRON.has(bare) || (/\d/.test(w) && /[A-Za-z]/.test(w) && bare.length <= 6)) return u; return w.toLowerCase().replace(/(^|[(\/-])([a-záéíóúñ])/g, (m, a, b) => a + b.toUpperCase()); }).join('');
 
 const CAT = Object.fromEntries(CATS.map(c => [c.id, c]));
+/* Nombres de PLADE más fáciles de leer: acentos en palabras comunes y sin el código de modelo "M/123-4"
+   (el nombre original sigue sirviendo para buscar, y el modelo se muestra aparte en la ficha). */
+const ACENTOS = Object.fromEntries(('GALON:GALÓN PLASTICO:PLÁSTICO PLASTICA:PLÁSTICA PLASTICOS:PLÁSTICOS PLASTICAS:PLÁSTICAS METALICO:METÁLICO METALICA:METÁLICA METALICOS:METÁLICOS METALICAS:METÁLICAS '
+  + 'ELECTRICO:ELÉCTRICO ELECTRICA:ELÉCTRICA ELECTRICOS:ELÉCTRICOS ELECTRICAS:ELÉCTRICAS ELECTRONICO:ELECTRÓNICO ELECTRONICA:ELECTRÓNICA ELECTRONICOS:ELECTRÓNICOS INALAMBRICO:INALÁMBRICO INALAMBRICA:INALÁMBRICA '
+  + 'CERAMICA:CERÁMICA CERAMICO:CERÁMICO LAMPARA:LÁMPARA LAMPARAS:LÁMPARAS BATERIA:BATERÍA BATERIAS:BATERÍAS MAQUINA:MÁQUINA MAQUINAS:MÁQUINAS ANGULO:ÁNGULO LIQUIDO:LÍQUIDO LIQUIDA:LÍQUIDA RAPIDO:RÁPIDO RAPIDA:RÁPIDA '
+  + 'SOLIDO:SÓLIDO SOLIDA:SÓLIDA ESPATULA:ESPÁTULA ESPATULAS:ESPÁTULAS VALVULA:VÁLVULA VALVULAS:VÁLVULAS EXTENSION:EXTENSIÓN SILICON:SILICÓN CARBON:CARBÓN SIFON:SIFÓN PRESION:PRESIÓN UNION:UNIÓN '
+  + 'MECANICO:MECÁNICO MECANICA:MECÁNICA ECONOMICO:ECONÓMICO ECONOMICA:ECONÓMICA PORTON:PORTÓN MARRON:MARRÓN TAPON:TAPÓN BOTON:BOTÓN LATON:LATÓN HIDRAULICO:HIDRÁULICO HIDRAULICA:HIDRÁULICA CILINDRICO:CILÍNDRICO '
+  + 'CONEXION:CONEXIÓN MAGNETICO:MAGNÉTICO MAGNETICA:MAGNÉTICA NEUMATICO:NEUMÁTICO NEUMATICA:NEUMÁTICA CONSTRUCCION:CONSTRUCCIÓN TRIFASICO:TRIFÁSICO TRIFASICA:TRIFÁSICA MONOFASICO:MONOFÁSICO MONOFASICA:MONOFÁSICA '
+  + 'AUTOMATICO:AUTOMÁTICO AUTOMATICA:AUTOMÁTICA TEFLON:TEFLÓN TERMICO:TÉRMICO TERMICA:TÉRMICA TERMOMAGNETICO:TERMOMAGNÉTICO TERMOMAGNETICOS:TERMOMAGNÉTICOS REFRIGERACION:REFRIGERACIÓN HIDRONEUMATICO:HIDRONEUMÁTICO '
+  + 'ESLABON:ESLABÓN PISTON:PISTÓN PRECISION:PRECISIÓN CONICO:CÓNICO CONICA:CÓNICA SINTETICO:SINTÉTICO SINTETICA:SINTÉTICA ELASTICO:ELÁSTICO ELASTICA:ELÁSTICA LIMON:LIMÓN MULTIFUNCION:MULTIFUNCIÓN CHUPON:CHUPÓN '
+  + 'FUNCION:FUNCIÓN PLAFON:PLAFÓN EPOXICO:EPÓXICO EPOXICA:EPÓXICA CINTURON:CINTURÓN MEDICION:MEDICIÓN ANALOGICO:ANALÓGICO PUBLICO:PÚBLICO SALMON:SALMÓN FORMON:FORMÓN RATON:RATÓN CLASICO:CLÁSICO CLASICA:CLÁSICA '
+  + 'TELEFONICO:TELEFÓNICO TELEFONICA:TELEFÓNICA REPARACION:REPARACIÓN VENTILACION:VENTILACIÓN NEON:NEÓN METRICA:MÉTRICA METRICO:MÉTRICO GRIFERIA:GRIFERÍA CANERIA:CAÑERÍA CAÑERIA:CAÑERÍA TUBERIA:TUBERÍA JARDIN:JARDÍN '
+  + 'JARDINERIA:JARDINERÍA CARTON:CARTÓN OXIDO:ÓXIDO MULTIMETRO:MULTÍMETRO HERMETICO:HERMÉTICO HERMETICA:HERMÉTICA ESTANDAR:ESTÁNDAR ACRILICO:ACRÍLICO ACRILICA:ACRÍLICA PERIFERICO:PERIFÉRICO PERIFERICA:PERIFÉRICA '
+  + 'ARQUITECTONICO:ARQUITECTÓNICO ARQUITECTONICA:ARQUITECTÓNICA CONCENTRICO:CONCÉNTRICO DIAMETRO:DIÁMETRO BANO:BAÑO ILUMINACION:ILUMINACIÓN PROTECCION:PROTECCIÓN INSTALACION:INSTALACIÓN PERFORACION:PERFORACIÓN '
+  + 'DEMOLICION:DEMOLICIÓN SUCCION:SUCCIÓN CAMARA:CÁMARA TECNICO:TÉCNICO TECNICA:TÉCNICA ACIDO:ÁCIDO UTIL:ÚTIL FACIL:FÁCIL MOVIL:MÓVIL').split(' ').map(x => x.split(':')));
+const RE_MODELO = /\s+M\/(?=\S*[\d-])(\S+)/g;
+const modeloDe = s => { const m = [...String(s).matchAll(RE_MODELO)].map(x => x[1]); return m.join(' · '); };
+const nombreLimpio = s => titleCase(String(s).replace(RE_MODELO, '').replace(/[A-ZÑ]+/g, w => ACENTOS[w] || w).replace(/\s+/g, ' ').trim()).replace(/ X (?=\S)/g, ' x ');
+
 const PRODUCTS = DATA.productos.filter(p => CAT[p.k] && !/^FLET/i.test(p.c) && !/^FLETE\b/i.test(p.n)).map((p, i) => {
-  const nombre = titleCase(p.n);
+  const nombre = nombreLimpio(p.n), modelo = modeloDe(p.n);
   const n = norm(p.n);
-  return {ref:p.c, nombre, cat:p.k, sub:p.s ? titleCase(p.s) : '', marca:(p.m && !/^(GENERAL|GENERICO|GENÉRICO|AL MAYOR|SACO)$/i.test(p.m.trim())) ? titleCase(p.m) : '', unidad:(p.u || 'unidad').toLowerCase(), detal:p.v, mayor:p.y || p.v, iva:p.i != null ? Number(p.i) : 16, divisas:!!p.d, e:p.e || {}, i,
+  return {ref:p.c, nombre, modelo, cat:p.k, sub:p.s ? titleCase(p.s) : '', marca:(p.m && !/^(GENERAL|GENERICO|GENÉRICO|AL MAYOR|SACO)$/i.test(p.m.trim())) ? titleCase(p.m) : '', unidad:(p.u || 'unidad').toLowerCase(), detal:p.v, mayor:p.y || p.v, iva:p.i != null ? Number(p.i) : 16, divisas:!!p.d, e:p.e || {}, color:/^#[0-9a-f]{6}$/i.test(p.col || '') ? p.col : '', i,
     _name:n, _words:n.split(/[^a-z0-9]+/).filter(Boolean), _ref:norm(p.c), _cat:norm(CAT[p.k].nombre + ' ' + (p.s || '') + ' ' + (p.m || ''))};
 });
 const byRef = Object.fromEntries(PRODUCTS.map(p => [p.ref, p]));
@@ -422,7 +441,8 @@ const ILL = {
 const ill = (id, standalone) => standalone
   ? `<svg xmlns="http://www.w3.org/2000/svg" class="ill" viewBox="0 0 120 90" width="240" height="180" stroke-width="2.5"><style>${ILL_CSS}</style>${ILL[id] || ILL.todas}</svg>`
   : `<svg class="ill" viewBox="0 0 120 90" stroke-width="2.5" aria-hidden="true">${ILL[id] || ILL.todas}</svg>`;
-const pimg = p => FOTOS[p.ref] ? `<div class="pimg photo"><img src="${FOTOS[p.ref]}" alt="" loading="lazy"></div>` : `<div class="pimg">${ill(p.cat)}</div>`;
+const lataSvg = c => `<svg class="lata" viewBox="0 0 120 90" aria-hidden="true"><path d="M40 20 Q60 3 80 20" fill="none" stroke="#9aa3a0" stroke-width="2.5"/><rect x="35" y="19" width="50" height="63" rx="5" fill="#eef1ef" stroke="#7d8784" stroke-width="2"/><rect x="36" y="34" width="48" height="33" fill="${c}"/><ellipse cx="60" cy="19" rx="25" ry="5" fill="#d7dcda" stroke="#7d8784" stroke-width="2"/></svg>`;
+const pimg = p => p.color && !FOTOS[p.ref] ? `<div class="pimg muestra" title="Color de referencia">${lataSvg(p.color)}</div>` : FOTOS[p.ref] ? `<div class="pimg photo"><img src="${FOTOS[p.ref]}" alt="" loading="lazy"></div>` : `<div class="pimg">${ill(p.cat)}</div>`;
 const catIco = id => `<span class="ci-ico">${ill(id)}</span>`;
 document.head.insertAdjacentHTML('beforeend', `<style>${ILL_CSS}</style>`);
 
@@ -890,6 +910,7 @@ function openProduct(ref){
         <div><dt>${isWholesaleView() ? (hasAlm(p) ? 'Total para mayoristas' : 'Disponible') : 'En ' + esc(VISTA[state.vista].nombre)}</dt><dd>${exist}</dd></div>
         ${hasAlm(p) ? `<div><dt>Almacén Principal</dt><dd>${fmt0.format(p.e.alm9 || 0)} ${esc(p.unidad)}</dd></div><div><dt>Almacén Unda</dt><dd>${fmt0.format(p.e.alm17 || 0)} ${esc(p.unidad)}</dd></div>` : ''}
         ${p.marca ? `<div><dt>Marca</dt><dd>${esc(p.marca)}</dd></div>` : ''}
+        ${p.modelo ? `<div><dt>Modelo</dt><dd>${esc(p.modelo)}</dd></div>` : ''}
         ${p.sub ? `<div><dt>Tipo</dt><dd>${esc(p.sub)}</dd></div>` : ''}
       </dl>
       <div class="price">${priceBlock(p, true)}</div>
@@ -2430,7 +2451,7 @@ function marcaSlide(s, i){
     <div class="s-text">
       <span class="mk-logo">${LOGO_SVG}</span>
       <h2><span class="mk-name">Ferretería Fermil</span><em>¡La que vende más barato!</em></h2>
-      <p>Todo para construir, reparar y equipar tu casa y tu obra. 4 ferreterías en Guanare y Biscucuy.</p>
+      <p>Todo para construir, reparar y equipar tu casa y tu obra. ${TODAS.length} tiendas en Guanare y Biscucuy.</p>
       <div class="mk-btns"><button type="button" class="btn s-cta" data-act="tocatalogo">Ver el catálogo →</button><button type="button" class="btn s-cta2" data-act="tosuc">Nuestras sucursales</button></div>
     </div>
     <div class="s-art"></div>
@@ -2498,7 +2519,7 @@ function renderCatHead(){
   const box = $('#catHead');
   if (state.cat === 'todas'){ box.hidden = true; box.innerHTML = ''; return; }
   const c = CAT[state.cat], {base, subs} = subsOf(state.cat);
-  const where = isWholesaleView() ? 'en las 4 sucursales' : `en ${VISTA[state.vista].nombre}`;
+  const where = isWholesaleView() ? `en las ${TODAS.length} sucursales` : `en ${VISTA[state.vista].nombre}`;
   box.hidden = false;
   box.innerHTML = `<nav class="crumbs" aria-label="Ruta"><button type="button" data-act="home">Inicio</button><span aria-hidden="true">›</span>${state.sub ? `<button type="button" data-act="sub" data-cat="${c.id}" data-sub="">${esc(c.nombre)}</button><span aria-hidden="true">›</span><span>${esc(state.sub)}</span>` : `<span>${esc(c.nombre)}</span>`}</nav>
     <div class="ch-top"><span class="ch-ico">${lineIll(c.id)}</span><div><h2>${esc(state.sub || c.nombre)}</h2><p>${fmt0.format(base.length)} productos ${state.onlyAvail ? 'disponibles ' : ''}${where}</p></div></div>
@@ -2514,7 +2535,7 @@ function renderHomeRows(){
   for (const id of ['recRow', 'row2']){ const el = $('#' + id); el.closest('section').hidden = !el.children.length; }
   const pub = effRole() === 'publico', may = state.role === 'mayorista';
   $('#promo2').innerHTML = `<div class="pr-card pr-yellow"><h3>${pub ? '¿Vendes al mayor?' : 'Tu catálogo mayorista'}</h3><p>${pub ? 'Pide tu código a Ferretería Fermil: precios al mayor, presupuestos con tus descuentos y un catálogo para tus clientes.' : 'Precios al mayor, presupuestos y descuentos para tus clientes.'}</p><button type="button" class="btn" data-act="${pub ? 'login' : (may ? 'panel' : 'cart')}">${pub ? 'Tengo un código' : (may ? 'Abrir mi panel' : 'Ver mi carrito')}</button><span class="pr-art">${ill('generica')}</span></div>
-    <div class="pr-card pr-green"><h3>4 ferreterías en Portuguesa</h3><ul>${Object.values(SUCURSALES).map(s => `<li>${esc(s.nombre)} · ${esc(s.ciudad)}</li>`).join('')}</ul><button type="button" class="btn" data-act="tosuc">Ver direcciones y horarios</button><span class="pr-art">${ill('hogar')}</span></div>`;
+    <div class="pr-card pr-green"><h3>${TODAS.length} tiendas en Portuguesa</h3><ul>${Object.values(SUCURSALES).map(s => `<li>${esc(s.nombre)} · ${esc(s.ciudad)}</li>`).join('')}</ul><button type="button" class="btn" data-act="tosuc">Ver direcciones y horarios</button><span class="pr-art">${ill('hogar')}</span></div>`;
 }
 function scrollRow(id, d){ const el = $('#' + id); if (el) el.scrollBy({left: d * el.clientWidth * 0.85, behavior: reduced() ? 'auto' : 'smooth'}); }
 

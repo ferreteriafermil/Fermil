@@ -95,20 +95,32 @@ def pistas(r):
     return f'HTTP {r.status_code} · {r.headers.get("Content-Type", "?")} · {len(r.content)} bytes · {r.url.split("?")[0].replace(BASE, "")} · pistas: {", ".join(claves) or "ninguna"}'
 
 
-def entrar():
+def entrar(intentos=4, esperas=(60, 180, 300)):
+    """Entra a PLADE. Si no puede (por ejemplo, alguien tiene la sesión abierta con el mismo
+    usuario), espera y reintenta antes de rendirse: 1, 3 y 5 minutos entre intentos."""
     if not USUARIO or not CLAVE:
         falla('Faltan los secretos PLADE_USUARIO y PLADE_CLAVE.')
-    s = requests.Session()
-    s.headers.update(HEADERS)
-    s.get(f'{BASE}/panel/login.php', timeout=60)
-    r0 = s.post(f'{BASE}/panel/login.php', data={'pc': '', 'cor': USUARIO, 'pas': CLAVE, 'bti': ''}, timeout=60)
-    r = s.get(f'{BASE}/panel/index.php?op=inicio', timeout=60)
-    aviso('notice', f'Entrada a PLADE · login: {pistas(r0)} · inicio: {pistas(r)}')
-    dentro = ('op=reporte_inventario' in r.text or 'Buscar sub' in r.text) and 'name="pas"' not in r.text.lower()
-    if not dentro:
-        falla('No se pudo entrar a PLADE: revisa PLADE_USUARIO y PLADE_CLAVE, o cierra tu sesión de PLADE en el navegador y vuelve a correr.')
-    log('Sesión iniciada en PLADE')
-    return s, r.text
+    for i in range(1, intentos + 1):
+        s = requests.Session()
+        s.headers.update(HEADERS)
+        try:
+            s.get(f'{BASE}/panel/login.php', timeout=60)
+            r0 = s.post(f'{BASE}/panel/login.php', data={'pc': '', 'cor': USUARIO, 'pas': CLAVE, 'bti': ''}, timeout=60)
+            r = s.get(f'{BASE}/panel/index.php?op=inicio', timeout=60)
+        except requests.RequestException as e:
+            r0 = r = None
+            aviso('warning', f'Intento {i} de entrar a PLADE: no respondió ({type(e).__name__})')
+        if r is not None:
+            aviso('notice', f'Entrada a PLADE (intento {i}) · login: {pistas(r0)} · inicio: {pistas(r)}')
+            dentro = ('op=reporte_inventario' in r.text or 'Buscar sub' in r.text) and 'name="pas"' not in r.text.lower()
+            if dentro:
+                log('Sesión iniciada en PLADE')
+                return s, r.text
+        if i < intentos:
+            espera = esperas[min(i - 1, len(esperas) - 1)]
+            aviso('warning', f'No se pudo entrar a PLADE en el intento {i}; se reintenta en {espera // 60} min')
+            time.sleep(espera)
+    falla(f'No se pudo entrar a PLADE después de {intentos} intentos: revisa PLADE_USUARIO y PLADE_CLAVE, o cierra la sesión de PLADE abierta con ese usuario.')
 
 
 NUM = r'(\d{1,3}(?:\.\d{3})+,\d+|\d+,\d+|\d+\.\d+|\d+)'

@@ -11,6 +11,8 @@
 .branch-info b{color:var(--ink);font-weight:600}
 @media (max-width:520px){.branch-bar select{flex:1;min-width:0}.branch-info{font-size:.78rem}}
 .pimg.photo{background:#fff;position:relative;overflow:hidden}
+.pimg.muestra{background:#fff}
+.pimg.muestra svg{width:72%}
 .pimg.photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;padding:6px}
 .ci .pimg.photo img,.sg-row .pimg.photo img,.q-table .qi .pimg.photo img{object-fit:contain}
 .divisas{display:inline-flex;align-items:center;gap:5px;font-size:.72rem;font-weight:600;color:#2f7d4a;background:#e3f3e8;border-radius:6px;padding:3px 7px;line-height:1.25}

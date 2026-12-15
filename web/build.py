@@ -18,6 +18,32 @@ base = Path(__file__).parent
 CSS_EXTRA = ['extra.css', 'v4.css', 'v5.css', 'tabulador.css']
 
 
+# Fotos de pintura que en PLADE son solo una muestra de color (un cuadro liso): en la página se
+# muestra un dibujo de lata con ese color en vez del cuadro, para que no parezca una foto dañada.
+PREFIJOS_MUESTRA = ('PINT', 'ESMA', 'FOND', 'SPRA', 'BARN', 'IMPE')
+
+
+def color_de_muestra(archivo):
+    try:
+        from collections import Counter
+        from PIL import Image
+        im = Image.open(archivo).convert('RGB')
+        im.thumbnail((60, 60))
+        w, h = im.size
+        im = im.crop((w // 5, h // 5, w - w // 5, h - h // 5))
+        px = list(im.get_flattened_data() if hasattr(im, 'get_flattened_data') else im.getdata())
+        k, n = Counter((r // 24, g // 24, b // 24) for r, g, b in px).most_common(1)[0]
+        if n / len(px) < 0.80:
+            return None
+        sel = [q for q in px if (q[0] // 24, q[1] // 24, q[2] // 24) == k]
+        r, g, b = (sum(q[i] for q in sel) // len(sel) for i in range(3))
+        if min(r, g, b) > 228:  # blanco: se deja la foto
+            return None
+        return '#%02x%02x%02x' % (r, g, b)
+    except Exception:
+        return None
+
+
 def safe(obj):
     # JSON dentro de <script>: evitar que "</script>" cierre la etiqueta
     return json.dumps(obj, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
@@ -68,12 +94,18 @@ def nube(args):
         shutil.rmtree(salida)
     (salida / 'fotos').mkdir(parents=True)
     codigos = {p['c'] for p in catalogo['productos']}
+    pintura = {p['c']: p for p in catalogo['productos'] if p.get('k') == 'pintura'}
     fotos = {}
     for cod, ruta in cache.items():
         if not ruta or cod not in codigos:
             continue
         archivo = fotos_dir / Path(ruta).name
         if archivo.exists():
+            if cod in pintura and cod.startswith(PREFIJOS_MUESTRA):
+                col = color_de_muestra(archivo)
+                if col:
+                    pintura[cod]['col'] = col
+                    continue
             shutil.copy2(archivo, salida / 'fotos' / archivo.name)
             fotos[cod] = 'fotos/' + archivo.name
     if (base / 'media').exists():
@@ -86,7 +118,7 @@ def nube(args):
     html = armar(catalogo, fotos, cfg)
     (salida / 'index.html').write_text(html, encoding='utf-8')
     (salida / '_headers').write_text('/fotos/*\n  Cache-Control: public, max-age=604800\n/media/*\n  Cache-Control: public, max-age=86400\n/index.html\n  Cache-Control: no-cache\n', encoding='utf-8')
-    print(f'{salida} · index {len(html)/1024:.0f} KB · {len(catalogo["productos"])} productos · {len(fotos)} fotos')
+    print(f'{salida} · index {len(html)/1024:.0f} KB · {len(catalogo["productos"])} productos · {len(fotos)} fotos · {sum(1 for p in pintura.values() if p.get("col"))} muestras de color')
 
 
 if __name__ == '__main__':
