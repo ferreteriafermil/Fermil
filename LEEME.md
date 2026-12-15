@@ -47,9 +47,22 @@ mayor que subieron y bajaron ese día. Para probarlo ya: Actions → **Sincroniz
 Actions → **Sincronizar con PLADE** → **Run workflow**.
 La primera corrida tarda de 2 a 3 horas porque baja todas las fotos; si no termina, sigue en la próxima.
 
+## Disparador de horario (Cloudflare Worker)
+GitHub a veces atrasa o se salta las corridas programadas (llegó a correr solo una vez al día). Para que el robot
+corra de verdad cada 2 horas, un Worker de Cloudflare le da la orden: el código está en `disparador/worker.js`.
+1. GitHub → foto de perfil → Settings → Developer settings → Fine-grained tokens → **Generate new token**.
+   Nombre: `disparador-fermil`; vencimiento: 1 año; Repository access: **Only select repositories** → `Fermil`;
+   Permissions → Repository → **Actions: Read and write**. Copiar el token.
+2. Cloudflare → Workers & Pages → **Create** → Worker → nombre `disparador-fermil` → Deploy → **Edit code**:
+   pegar todo `disparador/worker.js` → Deploy.
+3. En el Worker → Settings → **Variables and Secrets** → Add → tipo Secret, nombre `GITHUB_TOKEN`, valor: el token.
+4. En el Worker → Settings → **Triggers** → Cron Triggers → Add → `0 11-23/2 * * *`.
+5. Abrir la dirección del Worker (…workers.dev): debe decir "Disparador listo: el token sirve."
+Cuando venza el token (1 año), se genera otro y se cambia el secreto del paso 3.
+
 ## Si algo falla
 - Corrida en rojo: abrir la corrida y leer el último paso con error.
-- "No se pudo entrar a PLADE": revisar PLADE_USUARIO y PLADE_CLAVE.
+- "No se pudo entrar a PLADE": el robot ya reintentó 4 veces en unos 9 minutos. Revisar PLADE_USUARIO y PLADE_CLAVE, o si alguien tenía abierta la sesión de PLADE con ese mismo usuario.
 - "Solo llegaron N productos": PLADE respondió incompleto; la página no se toca y se reintenta en 2 horas.
 
 ## Panel de tabulaciones (administración de fletes)
