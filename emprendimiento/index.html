@@ -358,7 +358,10 @@ function modalPegar(f){
   abrir(`<h3>Pegar líneas de la factura</h3><p class="muted">Una línea por producto: <b>cantidad de paquetes, nombre y total de la línea</b>. Ejemplo: <i>02 Cajas Pepsi 2Lt 16.02</i>. También sirve separado con punto y coma: <i>paquetes; nombre; unidades por paquete; costo por paquete</i>.</p>
    <textarea id="tx" rows="9" placeholder="02 Cajas Pepsi 2Lt 16.02&#10;01 Caja Malta 17.30"></textarea><p class="row"><button id="ok">Agregar</button><button class="s" id="no">Cancelar</button></p>`);
   $('#no').onclick=cerrar;
-  $('#ok').onclick=()=>{let n=0;$('#tx').value.split('\n').map(s=>s.trim()).filter(Boolean).forEach(ln=>{let it;
+  $('#ok').onclick=()=>{let n=0;
+    // Si pegaron aquí un bloque de "Importar lote", se manda al importador en vez de crear un producto con ese texto
+    const bloque=$('#tx').value;if(/^\s*\{/.test(bloque)&&bloque.includes('"facturas"')){cerrar();if(S.nueva===f.id&&!(f.items||[]).length){delete S.docs[f.id];S.nueva=''}ir('lotes');modalImportar();$('#tx').value=bloque;$('#ok').click();return}
+    $('#tx').value.split('\n').map(s=>s.trim()).filter(Boolean).forEach(ln=>{let it;
      if(ln.includes(';')||ln.includes('\t')||ln.includes('|')){const p=ln.split(/[;\t|]/).map(s=>s.trim());it={paq:num(p[0])||1,nombre:p[1]||'',und:num(p[2])||1,costoPaq:num(p[3])||''}}
      else{const mm=ln.match(/^(\d+(?:[.,]\d+)?)\s*(?:cajas?|paquetes?|paq\.?|displays?|und\.?|unidades?|bolsas?|x)?\s+(.+?)\s+\$?\s*(\d+(?:[.,]\d+)?)\s*\$?$/i);
        if(mm){const paq=num(mm[1])||1;it={paq,nombre:mm[2].trim(),und:1,costoPaq:Math.round(num(mm[3])/paq*10000)/10000}}else it={paq:1,nombre:ln,und:1,costoPaq:''}}
