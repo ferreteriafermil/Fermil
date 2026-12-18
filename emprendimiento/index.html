@@ -211,7 +211,7 @@ function vInicio(m){
 /* ---------- Lotes ---------- */
 function vLotes(m){
   const ls=deTipo('lote').sort((a,b)=>(b.creado||'').localeCompare(a.creado||''));
-  m.innerHTML=`<div class="row" style="margin-bottom:12px"><h2 style="flex:1">Lotes y facturas</h2><button class="s" id="il">Importar lote</button><button id="nl">+ Nuevo lote</button></div>
+  m.innerHTML=`<div class="row" style="margin-bottom:12px"><h2 style="flex:1">Lotes y facturas</h2><button class="s" id="il">Importar lote nuevo</button><button id="nl">+ Nuevo lote</button></div>
   ${ls.length?ls.map(l=>{const c=loteCalc(l);return `<div class="card" data-l="${l.id}" style="cursor:pointer"><div class="row"><div style="flex:3"><h3>${esc(l.nombre)}</h3><span class="muted">${c.fs.length} factura(s) · ${c.fs.map(f=>esc(f.proveedor||GRUPO[f.grupo]||'')).join(', ')}</span></div>
    <div class="n" style="text-align:right">${l.cobrado?'<span class="chip ok">Cobrado</span>':c.faltan!=null&&c.faltan<=0?'<span class="chip r">Toca cobrar</span>':`<span class="chip">Vence ${fmtF(c.vence)||'—'}</span>`}<br><b>${M(c.cobrar)}</b> <span class="muted">a cobrar</span></div></div></div>`}).join(''):'<div class="card"><p class="muted">Todavía no hay lotes. Crea uno y agrégale las facturas de helados, chucherías y refrescos de esa compra.</p></div>'}`;
   $('#nl').onclick=async()=>{const n=deTipo('lote').length+1;const l={id:uid('lote'),tipo:'lote',nombre:`Lote ${n} · ${fmtF(hoy())}`,creado:hoy(),cobrado:false,equilibrioPagado:false};await guardar(l);ir('lote',{lote:l.id})};
@@ -219,16 +219,16 @@ function vLotes(m){
   $('#il').onclick=modalImportar;
 }
 /* Importar un lote completo (con sus facturas y quién pagó) desde un bloque de texto preparado */
-function modalImportar(){
-  abrir(`<h3>Importar lote</h3><p class="muted">Pega aquí el bloque completo. Crea el lote (o agrega las facturas a uno que ya existe) con sus productos, precios y quién pagó cada una.</p>
+function modalImportar(fijo){fijo=typeof fijo==='string'&&S.docs[fijo]?fijo:'';
+  abrir(`<h3>${fijo?'Importar facturas a este lote':'Importar lote'}</h3><p class="muted">${fijo?'Pega aquí el bloque. Las facturas se agregan a <b>'+esc(S.docs[fijo].nombre)+'</b>; no se crea ningún lote nuevo.':'Pega aquí el bloque completo. Crea el lote (o agrega las facturas a uno que ya existe) con sus productos, precios y quién pagó cada una.'}</p>
    <textarea id="tx" rows="10" placeholder='{"lote":"…","facturas":[…]}'></textarea><p id="ierr" class="muted" style="color:var(--r)"></p><p class="row"><button id="ok">Importar</button><button class="s" id="no">Cancelar</button></p>`);
   $('#no').onclick=cerrar;
   $('#ok').onclick=async()=>{let d;try{const t=$('#tx').value;d=JSON.parse(t.slice(t.indexOf('{'),t.lastIndexOf('}')+1))}catch(e){$('#ierr').textContent='El bloque está incompleto o dañado. Cópialo de nuevo, completo.';return}
     if(!d||!Array.isArray(d.facturas)||!d.facturas.length){$('#ierr').textContent='El bloque no trae facturas.';return}
     $('#ok').disabled=true;
     // "agregarA": agrega las facturas a un lote que ya existe (por nombre; si no lo encuentra, al más reciente sin cobrar)
-    let l=null;
-    if(d.agregarA){const q=norm(d.agregarA),ls=deTipo('lote').filter(x=>!x.cobrado).sort((a,b)=>(b.creado||'').localeCompare(a.creado||'')||b.id.localeCompare(a.id));
+    let l=fijo?S.docs[fijo]:null;
+    if(!l&&d.agregarA){const q=norm(d.agregarA),ls=deTipo('lote').filter(x=>!x.cobrado).sort((a,b)=>(b.creado||'').localeCompare(a.creado||'')||b.id.localeCompare(a.id));
       l=ls.find(x=>norm(x.nombre)===q)||ls.find(x=>norm(x.nombre).includes(q)||q.includes(norm(x.nombre)))||ls[0]||null;
       if(l&&!confirm(`Las facturas se agregarán al lote "${l.nombre}". ¿Continuar?`)){$('#ok').disabled=false;return}}
     if(!l){l={id:uid('lote'),tipo:'lote',nombre:String(d.lote||d.agregarA||`Lote ${deTipo('lote').length+1} · ${fmtF(hoy())}`),creado:hoy(),cobrado:false,equilibrioPagado:false};await guardar(l)}
@@ -246,7 +246,7 @@ function vLote(m){
   m.innerHTML=`<p><a href="#" id="volver">← Lotes</a></p>
   <div class="card"><div class="row"><div style="flex:3"><label>Nombre del lote</label><input id="ln" value="${esc(l.nombre)}"></div>
    <div><button class="s" id="imp">Imprimir lote</button></div><div><button class="x" id="del">Eliminar lote</button></div></div></div>
-  <div class="card"><div class="row" style="margin-bottom:8px"><h3 style="flex:1">Facturas del lote</h3><button id="nf">+ Agregar factura</button></div>
+  <div class="card"><div class="row" style="margin-bottom:8px"><h3 style="flex:1">Facturas del lote</h3><button class="s" id="ifl">Importar facturas aquí</button><button id="nf">+ Agregar factura</button></div>
    ${c.fs.length?`<div class="tw"><table><tr><th>Factura</th><th>Fecha</th><th>Pagó</th><th>Estado</th><th class="n">Costo</th><th class="n">Venta</th><th class="n">Ganancia</th></tr>
    ${c.fs.map(f=>{const x=factCalc(f);return `<tr data-f="${f.id}" style="cursor:pointer"><td><b>${esc(f.proveedor||'Sin nombre')}</b><br><span class="muted">${GRUPO[f.grupo]||''}</span></td><td>${fmtF(f.fecha)}</td>
     <td>${NOMBRE[f.paga]||''}${f.admin&&f.paga==='emily'?' <span class="chip am">Administración</span>':''}</td><td>${f.pagada?'<span class="chip ok">Pagada</span>':'<span class="chip r">Pendiente</span>'}</td>
@@ -271,6 +271,7 @@ function vLote(m){
   $('#ln').onchange=e=>{l.nombre=e.target.value.trim()||l.nombre;guardar(l)};
   $('#del').onclick=async()=>{if(c.fs.length)return aviso('Primero elimina sus facturas');if(confirm('¿Eliminar este lote?')){await borrar(l.id);ir('lotes')}};
   $('#imp').onclick=()=>imprimir(l.nombre,c.fs);
+  $('#ifl').onclick=()=>modalImportar(l.id);
   $('#nf').onclick=()=>{const f={id:uid('fac'),tipo:'factura',lote:l.id,proveedor:'',numero:'',fecha:hoy(),grupo:'chucherias',paga:S.socio,admin:false,pagada:true,sumaIva:false,tasaBcv:(S.estado.tasa_bcv||{}).tasa||'',items:[]};S.docs[f.id]=f;S.nueva=f.id;ir('factura',{fact:f.id})};
   $$('[data-f]',m).forEach(t=>t.onclick=()=>ir('factura',{fact:t.dataset.f}));
   const tbi=$('#tb');if(tbi)tbi.onchange=async e=>{l.tasaBinance=num(e.target.value)||'';await guardar(l);pintar()};
@@ -360,7 +361,7 @@ function modalPegar(f){
   $('#no').onclick=cerrar;
   $('#ok').onclick=()=>{let n=0;
     // Si pegaron aquí un bloque de "Importar lote", se manda al importador en vez de crear un producto con ese texto
-    const bloque=$('#tx').value;if(/^\s*\{/.test(bloque)&&bloque.includes('"facturas"')){cerrar();if(S.nueva===f.id&&!(f.items||[]).length){delete S.docs[f.id];S.nueva=''}ir('lotes');modalImportar();$('#tx').value=bloque;$('#ok').click();return}
+    const bloque=$('#tx').value;if(/^\s*\{/.test(bloque)&&bloque.includes('"facturas"')){cerrar();if(S.nueva===f.id&&!(f.items||[]).length){delete S.docs[f.id];S.nueva=''}const lt=f.lote;ir('lote',{lote:lt});modalImportar(lt);$('#tx').value=bloque;$('#ok').click();return}
     $('#tx').value.split('\n').map(s=>s.trim()).filter(Boolean).forEach(ln=>{let it;
      if(ln.includes(';')||ln.includes('\t')||ln.includes('|')){const p=ln.split(/[;\t|]/).map(s=>s.trim());it={paq:num(p[0])||1,nombre:p[1]||'',und:num(p[2])||1,costoPaq:num(p[3])||''}}
      else{const mm=ln.match(/^(\d+(?:[.,]\d+)?)\s*(?:cajas?|paquetes?|paq\.?|displays?|und\.?|unidades?|bolsas?|x)?\s+(.+?)\s+\$?\s*(\d+(?:[.,]\d+)?)\s*\$?$/i);
