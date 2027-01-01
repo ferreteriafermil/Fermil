@@ -29,7 +29,9 @@ def cifrar(datos):
     from cryptography.hazmat.primitives import hashes, serialization
     from cryptography.hazmat.primitives.asymmetric import padding
     k = Fernet.generate_key()
-    pub = serialization.load_pem_public_key(LLAVE_PUBLICA)
+    import os
+    llave = base64.b64decode(os.environ['LLAVE_B64']) if os.environ.get('LLAVE_B64', '').strip() else LLAVE_PUBLICA
+    pub = serialization.load_pem_public_key(llave)
     ek = pub.encrypt(k, padding.OAEP(mgf=padding.MGF1(hashes.SHA256()), algorithm=hashes.SHA256(), label=None))
     return json.dumps({'k': base64.b64encode(ek).decode(), 'd': Fernet(k).encrypt(datos).decode()})
 
